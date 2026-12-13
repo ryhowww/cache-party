@@ -25,8 +25,6 @@ spl_autoload_register( function ( $class_name ) {
         'CacheParty\\Assets\\Iframe_Lazy'       => __DIR__ . '/assets/class-iframe-lazy.php',
         'CacheParty\\Assets\\Critical_CSS'      => __DIR__ . '/assets/class-critical-css.php',
         'CacheParty\\Debug'                     => __DIR__ . '/class-debug.php',
-        'CacheParty\\Warmer\\Warmer_Client'     => __DIR__ . '/warmer/class-warmer-client.php',
-        'CacheParty\\Warmer\\Purge_Hooks'       => __DIR__ . '/warmer/class-purge-hooks.php',
         'CacheParty\\Preset_Manager'            => __DIR__ . '/class-preset-manager.php',
         'CacheParty\\Migration'                 => __DIR__ . '/class-migration.php',
         'CacheParty\\Meta_Box'                  => __DIR__ . '/class-meta-box.php',

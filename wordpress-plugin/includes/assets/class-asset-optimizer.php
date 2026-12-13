@@ -90,18 +90,18 @@ class Asset_Optimizer {
             $this->auto_detect_plugins();
         }
 
-        // Admin AJAX: critical CSS + cache management.
+        // Admin AJAX: critical CSS (view/edit/delete) + cache management.
+        // Generation moved off-site in 1.5.0.
         if ( is_admin() ) {
-            add_action( 'wp_ajax_cache_party_generate_critical', [ $this, 'ajax_generate_critical' ] );
             add_action( 'wp_ajax_cache_party_delete_critical', [ $this, 'ajax_delete_critical' ] );
             add_action( 'wp_ajax_cache_party_get_critical', [ $this, 'ajax_get_critical' ] );
             add_action( 'wp_ajax_cache_party_save_critical', [ $this, 'ajax_save_critical' ] );
             add_action( 'wp_ajax_cache_party_dismiss_cf_notice', [ $this, 'ajax_dismiss_cf_notice' ] );
             add_action( 'wp_ajax_cache_party_purge_css_cache', [ $this, 'ajax_purge_css_cache' ] );
-            add_action( 'wp_ajax_cache_party_resolve_url', [ $this, 'ajax_resolve_url' ] );
         }
 
-        // WP-CLI commands for assets.
+        // WP-CLI commands for assets. generate-critical stays registered so
+        // old runbooks get a pointer to the off-site skill, not "not found".
         if ( defined( 'WP_CLI' ) && WP_CLI ) {
             $cli = new CLI_Assets();
             \WP_CLI::add_command( 'cache-party generate-critical', [ $cli, 'generate_critical' ] );
@@ -211,29 +211,6 @@ class Asset_Optimizer {
         wp_send_json_success();
     }
 
-    /**
-     * AJAX: Resolve a URL to a post ID for per-page critical CSS.
-     */
-    public function ajax_resolve_url() {
-        check_ajax_referer( 'cache_party_critical', 'nonce' );
-        if ( ! current_user_can( 'manage_options' ) ) {
-            wp_send_json_error( [ 'message' => 'Permission denied.' ] );
-        }
-
-        $url     = isset( $_POST['url'] ) ? esc_url_raw( $_POST['url'] ) : '';
-        $post_id = url_to_postid( $url );
-
-        if ( ! $post_id ) {
-            wp_send_json_error( [ 'message' => 'Could not resolve URL to a page. Make sure it\'s a published page on this site.' ] );
-        }
-
-        wp_send_json_success( [
-            'post_id' => $post_id,
-            'title'   => get_the_title( $post_id ),
-            'slug'    => 'page-' . $post_id,
-        ] );
-    }
-
     public function enqueue_loader() {
         $idle = (int) $this->settings['idle_timeout'];
 
@@ -313,91 +290,5 @@ class Asset_Optimizer {
                 break;
             }
         }
-    }
-
-    /**
-     * Get the configured critical CSS viewport dimensions.
-     *
-     * @return array Array of { width, height } arrays.
-     */
-    public static function get_critical_dimensions() {
-        $defaults = [
-            [ 'width' => 412, 'height' => 896 ],
-            [ 'width' => 900, 'height' => 1024 ],
-            [ 'width' => 1300, 'height' => 900 ],
-        ];
-
-        $saved = get_option( 'cache_party_critical_dimensions', [] );
-        return ! empty( $saved ) ? $saved : $defaults;
-    }
-
-    /**
-     * AJAX: Generate critical CSS for a template (multi-viewport).
-     */
-    public function ajax_generate_critical() {
-        check_ajax_referer( 'cache_party_critical', 'nonce' );
-
-        if ( ! current_user_can( 'manage_options' ) ) {
-            wp_send_json_error( [ 'message' => 'Permission denied.' ] );
-        }
-
-        $template = isset( $_POST['template'] ) ? sanitize_text_field( $_POST['template'] ) : '';
-        $url      = isset( $_POST['url'] ) ? esc_url_raw( $_POST['url'] ) : '';
-
-        if ( ! $template || ! $url ) {
-            wp_send_json_error( [ 'message' => 'Template and URL are required.' ] );
-        }
-
-        $api_url = \CacheParty\Warmer\Warmer_Client::API_URL;
-        $api_key = get_option( 'cache_party_api_key', '' );
-
-        if ( empty( $api_key ) ) {
-            wp_send_json_error( [ 'message' => 'API key not configured. Add it on the General tab.' ] );
-        }
-
-        $endpoint   = rtrim( $api_url, '/' ) . '/api/critical-css';
-        $dimensions = self::get_critical_dimensions();
-
-        $response = wp_remote_post( $endpoint, [
-            'timeout' => 120,
-            'headers' => [
-                'Content-Type'  => 'application/json',
-                'Authorization' => 'Bearer ' . $api_key,
-            ],
-            'body' => wp_json_encode( [
-                'url'        => $url,
-                'template'   => $template,
-                'dimensions' => $dimensions,
-            ] ),
-        ] );
-
-        if ( is_wp_error( $response ) ) {
-            wp_send_json_error( [ 'message' => $response->get_error_message() ] );
-        }
-
-        $code = wp_remote_retrieve_response_code( $response );
-        $body = json_decode( wp_remote_retrieve_body( $response ), true );
-
-        if ( $code !== 200 || empty( $body['css'] ) ) {
-            $err = $body['error'] ?? "HTTP {$code}";
-            wp_send_json_error( [ 'message' => 'Generation failed: ' . $err ] );
-        }
-
-        $meta = [
-            'dimensions'  => $body['dimensions'] ?? [],
-            'source_url'  => $url,
-        ];
-
-        $saved = Critical_CSS::save_critical_css( $template, $body['css'], $meta );
-        if ( ! $saved ) {
-            wp_send_json_error( [ 'message' => 'Failed to save CSS file.' ] );
-        }
-
-        wp_send_json_success( [
-            'message'    => 'Generated! ' . size_format( strlen( $body['css'] ) ),
-            'template'   => $template,
-            'size'       => strlen( $body['css'] ),
-            'dimensions' => $body['dimensions'] ?? [],
-        ] );
     }
 }

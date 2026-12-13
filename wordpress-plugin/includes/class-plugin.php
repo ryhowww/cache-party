@@ -31,12 +31,6 @@ class Plugin {
         // WPBakery responsive backgrounds — auto-detects WPBakery and injects mobile media query.
         new WPBakery\WPBakery_BG();
 
-        // Warmer AJAX handlers: always register so settings tab buttons
-        // work even when the warmer module isn't enabled in General tab.
-        if ( is_admin() && ! in_array( 'warmer', get_option( 'cache_party_modules', [] ), true ) ) {
-            new Warmer\Warmer_Client();
-        }
-
         // Critical CSS: always active if files exist.
         new Assets\Critical_CSS();
 
@@ -75,13 +69,18 @@ class Plugin {
         delete_option( 'cache_party_modules' );
         delete_option( 'cache_party_images' );
         delete_option( 'cache_party_assets' );
-        delete_option( 'cache_party_warmer' );
         delete_option( 'cache_party_cloudflare' );
         delete_option( 'cache_party_cleanup' );
         delete_option( 'cache_party_installed_version' );
         delete_transient( 'cache_party_cf_zone_id' );
         delete_option( 'cache_party_migrated_webp_meta' );
+
+        // Retired in 1.5.0 (Railway service removed). Still cleaned here in
+        // case the 1.5.0 upgrade step never ran on this site.
+        delete_option( 'cache_party_api_key' );
+        delete_option( 'cache_party_warmer' );
         delete_option( 'cache_party_last_warm' );
+        delete_option( 'cache_party_critical_dimensions' );
         $wpdb->query( "DELETE FROM {$wpdb->postmeta} WHERE meta_key = '_cache_party_page'" );
     }
 

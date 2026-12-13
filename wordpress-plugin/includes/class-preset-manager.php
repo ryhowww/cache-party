@@ -27,7 +27,6 @@ class Preset_Manager {
             'cache_party_modules' => get_option( 'cache_party_modules', [ 'images' ] ),
             'cache_party_images'  => get_option( 'cache_party_images', Settings::image_defaults() ),
             'cache_party_assets'  => get_option( 'cache_party_assets', Settings::asset_defaults() ),
-            'cache_party_warmer'  => get_option( 'cache_party_warmer', [] ),
             'cache_party_cleanup' => get_option( 'cache_party_cleanup', false ),
         ];
     }
@@ -60,10 +59,8 @@ class Preset_Manager {
             $count++;
         }
 
-        if ( isset( $data['cache_party_warmer'] ) ) {
-            update_option( 'cache_party_warmer', $data['cache_party_warmer'] );
-            $count++;
-        }
+        // Older exports carry 'cache_party_warmer' (retired in 1.5.0); it's
+        // ignored, and sanitize_modules drops 'warmer' from the module list.
 
         if ( isset( $data['cache_party_cleanup'] ) ) {
             update_option( 'cache_party_cleanup', (bool) $data['cache_party_cleanup'] );

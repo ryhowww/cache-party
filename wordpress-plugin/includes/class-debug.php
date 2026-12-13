@@ -59,11 +59,6 @@ class Debug {
             $critical_template = $detected . ( $has_css ? ' (active)' : ' (no file)' );
         }
 
-        // Warmer status.
-        $warmer_settings = get_option( 'cache_party_warmer', [] );
-        $warmer_url      = $warmer_settings['api_url'] ?? '';
-        $warmer_status   = $warmer_url ? 'Configured' : 'Not configured';
-
         // Autoptimize.
         $ao_active = defined( 'AUTOPTIMIZE_PLUGIN_VERSION' ) ? AUTOPTIMIZE_PLUGIN_VERSION : 'Not active';
 
@@ -82,7 +77,7 @@ class Debug {
 
             <div style="border-bottom:1px solid #333;padding-bottom:8px;margin-bottom:8px;">
                 <strong style="color:#0073aa;">Modules</strong><br>
-                <?php foreach ( [ 'images', 'assets', 'warmer' ] as $m ) : ?>
+                <?php foreach ( [ 'images', 'assets' ] as $m ) : ?>
                     <?php $on = in_array( $m, $modules, true ); ?>
                     <span style="color:<?php echo $on ? '#46b450' : '#dc3232'; ?>;">
                         <?php echo $on ? '&#10003;' : '&#10007;'; ?>
@@ -113,13 +108,6 @@ class Debug {
                 Critical CSS: <?php echo esc_html( $critical_template ); ?><br>
                 Autoptimize: <?php echo esc_html( $ao_active ); ?><br>
                 Preload mode: <?php echo $assets['preload_css_http'] ? 'HTTP headers' : 'Link tags'; ?>
-            </div>
-            <?php endif; ?>
-
-            <?php if ( in_array( 'warmer', $modules, true ) ) : ?>
-            <div style="border-bottom:1px solid #333;padding-bottom:8px;margin-bottom:8px;">
-                <strong style="color:#0073aa;">Warmer</strong><br>
-                Status: <?php echo esc_html( $warmer_status ); ?>
             </div>
             <?php endif; ?>
 

@@ -10,7 +10,6 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  * Replaces the full Cloudflare plugin with just the purge functionality:
  * - Auto-purge on content changes (selective by URL)
  * - Full purge via admin bar button
- * - After purge, notify the cache warmer to re-prime
  *
  * Settings can be defined as constants in wp-config.php:
  *   CLOUDFLARE_EMAIL, CLOUDFLARE_API_KEY, CLOUDFLARE_DOMAIN_NAME
@@ -116,9 +115,6 @@ class Cloudflare {
             }
         }
 
-        // Notify warmer to re-prime purged URLs.
-        $this->notify_warmer( $urls );
-
         return $success;
     }
 
@@ -134,9 +130,6 @@ class Cloudflare {
         $response = $this->api_request( 'DELETE', 'zones/' . $zone_id . '/purge_cache', [
             'purge_everything' => true,
         ] );
-
-        // Notify warmer to re-prime the whole site.
-        $this->notify_warmer_full();
 
         return $response && ! empty( $response['success'] );
     }
@@ -276,36 +269,6 @@ class Cloudflare {
         } );
 
         return apply_filters( 'cache_party_cf_purge_urls', $urls, $post );
-    }
-
-    /* ---------------------------------------------------------------
-     *  Warmer Integration
-     * ------------------------------------------------------------- */
-
-    private function notify_warmer( $urls = [] ) {
-        $warmer_settings = get_option( 'cache_party_warmer', [] );
-        $api_url = $warmer_settings['api_url'] ?? '';
-        $api_key = $warmer_settings['api_key'] ?? '';
-
-        if ( ! $api_url ) {
-            return;
-        }
-
-        wp_remote_post( rtrim( $api_url, '/' ) . '/api/warm', [
-            'blocking' => false,
-            'timeout'  => 1,
-            'headers'  => [
-                'Content-Type'  => 'application/json',
-                'Authorization' => 'Bearer ' . $api_key,
-            ],
-            'body' => wp_json_encode( [
-                'site' => $warmer_settings['site_name'] ?: wp_parse_url( home_url(), PHP_URL_HOST ),
-            ] ),
-        ] );
-    }
-
-    private function notify_warmer_full() {
-        $this->notify_warmer();
     }
 
     /* ---------------------------------------------------------------

@@ -6,9 +6,9 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 class Module_Loader {
 
+    // Slugs not listed here (e.g. 'warmer', retired in 1.5.0) are skipped.
     private $registry = [
         'images' => '\CacheParty\Images\Image_Optimizer',
-        'warmer' => '\CacheParty\Warmer\Warmer_Client',
     ];
 
     public function __construct() {
@@ -22,6 +22,9 @@ class Module_Loader {
         $enabled = get_option( 'cache_party_modules', [ 'images' ] );
 
         foreach ( (array) $enabled as $slug ) {
+            if ( ! is_string( $slug ) ) {
+                continue;
+            }
             if ( isset( $this->registry[ $slug ] ) && class_exists( $this->registry[ $slug ] ) ) {
                 new $this->registry[ $slug ]();
             }

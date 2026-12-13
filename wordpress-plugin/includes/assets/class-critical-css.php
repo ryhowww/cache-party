@@ -10,10 +10,8 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  * Static CSS files stored in wp-content/uploads/cache-party/critical-css/{template}.css.
  * Inlines per-template critical CSS directly via wp_head at priority 2.
  *
- * Generate via WP-CLI:
- *   wp cache-party generate-critical --template=front-page --url=https://example.com/
- *
- * Or via admin UI "Generate" button (sends request to Railway headless Chrome service).
+ * Generated off-site (Complete SEO's ART skill shared/skills/page-speed/critical-css.md),
+ * which uploads the files here. This class only serves them.
  */
 class Critical_CSS {
 

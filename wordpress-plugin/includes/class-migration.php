@@ -33,12 +33,20 @@ class Migration {
                 self::upgrade_to_1_4_0();
             }
 
+            // Pre-1.4.0 sites didn't record a version. Only removes what
+            // exists, so it's a no-op on a fresh install.
+            self::upgrade_to_1_5_0();
+
             update_option( 'cache_party_installed_version', $current );
             return;
         }
 
         if ( version_compare( $installed, '1.4.0', '<' ) ) {
             self::upgrade_to_1_4_0();
+        }
+
+        if ( version_compare( $installed, '1.5.0', '<' ) ) {
+            self::upgrade_to_1_5_0();
         }
 
         if ( $installed !== $current ) {
@@ -68,6 +76,27 @@ class Migration {
 
         $modules[] = 'assets';
         update_option( 'cache_party_modules', array_values( array_unique( $modules ) ) );
+    }
+
+    /**
+     * 1.5.0 retired the Cache Party Railway service: the cache warmer
+     * module and the API key are gone. Drop 'warmer' from the
+     * enabled modules (leaving every other module as it was) and delete
+     * the options only that service used.
+     */
+    private static function upgrade_to_1_5_0() {
+        $modules = get_option( 'cache_party_modules', null );
+        if ( is_array( $modules ) && in_array( 'warmer', $modules, true ) ) {
+            $modules = array_filter( $modules, function( $m ) {
+                return $m !== 'warmer';
+            } );
+            update_option( 'cache_party_modules', array_values( $modules ) );
+        }
+
+        delete_option( 'cache_party_api_key' );
+        delete_option( 'cache_party_warmer' );
+        delete_option( 'cache_party_last_warm' );
+        delete_option( 'cache_party_critical_dimensions' );
     }
 
     /**

@@ -28,23 +28,15 @@ class Settings {
         // Each tab uses its own settings group so saving one tab
         // doesn't clear options from other tabs.
         //
-        // cache_party_modules is registered in every tab that renders its own
-        // "Enable X" checkbox so that tab's form can save it. WP dedupes the
-        // sanitize filter callback so sanitize_modules still runs once per save.
-        $module_args = [
+        // cache_party_modules is registered only in tabs that render its own
+        // "Enable X" checkbox (today just Images) so that tab's form can save
+        // it. Never register it on a tab without module inputs: options.php
+        // writes every registered option, so that tab's save would empty the
+        // module list (General did this through 1.4.0).
+        register_setting( 'cache_party_images', 'cache_party_modules', [
             'type'              => 'array',
             'sanitize_callback' => [ $this, 'sanitize_modules' ],
             'default'           => [ 'images' ],
-            'show_in_rest'      => false,
-        ];
-        foreach ( [ 'general', 'images', 'warmer' ] as $group ) {
-            register_setting( "cache_party_{$group}", 'cache_party_modules', $module_args );
-        }
-
-        register_setting( 'cache_party_general', 'cache_party_api_key', [
-            'type'              => 'string',
-            'sanitize_callback' => 'sanitize_text_field',
-            'default'           => '',
             'show_in_rest'      => false,
         ] );
 
@@ -193,7 +185,7 @@ class Settings {
     }
 
     public function sanitize_modules( $input ) {
-        $valid = [ 'images', 'assets', 'warmer' ];
+        $valid = [ 'images', 'assets' ];
         return array_values( array_intersect( (array) $input, $valid ) );
     }
 
@@ -258,7 +250,6 @@ class Settings {
             'images'       => 'Images',
             'assets'       => 'Assets',
             'critical_css' => 'Critical CSS',
-            'warmer'       => 'Cache Warming',
             'advanced'     => 'Advanced',
             'cloudflare'   => 'Cloudflare',
         ] );
@@ -307,37 +298,7 @@ class Settings {
     }
 
     private function render_tab_general() {
-        $api_key = get_option( 'cache_party_api_key', '' );
         ?>
-        <h2>API Key</h2>
-        <table class="form-table" role="presentation">
-            <tr>
-                <th scope="row"><label for="cache_party_api_key">Cache Party API Key</label></th>
-                <td>
-                    <input type="password" name="cache_party_api_key" id="cache_party_api_key"
-                           value="<?php echo esc_attr( $api_key ); ?>"
-                           class="regular-text" placeholder="Paste your API key" />
-                    <p class="description">Connects this site to Cache Party cloud services (cache warming, critical CSS generation). One key works across all sites.</p>
-                </td>
-            </tr>
-            <tr>
-                <th scope="row">Connection</th>
-                <td>
-                    <button type="button" class="button" id="cp-test-warmer" <?php disabled( empty( $api_key ) ); ?>>Test Connection</button>
-                    <span id="cp-warmer-test-result" style="margin-left:8px;"></span>
-                    <p class="description">Verifies this site can reach the Cache Party cloud service.</p>
-                </td>
-            </tr>
-            <tr>
-                <th scope="row">Registration</th>
-                <td>
-                    <button type="button" class="button" id="cp-register-site" <?php disabled( empty( $api_key ) ); ?>>Register Site</button>
-                    <span id="cp-warmer-register-result" style="margin-left:8px;"></span>
-                    <p class="description">Manually register this site with the warmer service. Usually runs automatically after saving the API key.</p>
-                </td>
-            </tr>
-        </table>
-
         <h2>Optimization</h2>
         <table class="form-table" role="presentation">
             <tr>
@@ -354,44 +315,6 @@ class Settings {
                 </td>
             </tr>
         </table>
-
-        <input type="hidden" id="cp-warmer-nonce" value="<?php echo esc_attr( wp_create_nonce( 'cache_party_warmer' ) ); ?>">
-
-        <script>
-        jQuery(function($) {
-            $('#cp-test-warmer').on('click', function() {
-                var $btn = $(this), $result = $('#cp-warmer-test-result');
-                $btn.prop('disabled', true);
-                $result.text('Testing...');
-                $.post(ajaxurl, {
-                    action: 'cache_party_test_warmer',
-                    nonce: $('#cp-warmer-nonce').val()
-                }).done(function(res) {
-                    $result.html('<span style="color:' + (res.success ? '#46b450' : '#dc3232') + ';">' + (res.data ? res.data.message : 'Unknown') + '</span>');
-                }).fail(function() {
-                    $result.html('<span style="color:#dc3232;">Request failed.</span>');
-                }).always(function() {
-                    $btn.prop('disabled', false);
-                });
-            });
-
-            $('#cp-register-site').on('click', function() {
-                var $btn = $(this), $result = $('#cp-warmer-register-result');
-                $btn.prop('disabled', true);
-                $result.text('Registering...');
-                $.post(ajaxurl, {
-                    action: 'cache_party_register_site',
-                    nonce: $('#cp-warmer-nonce').val()
-                }).done(function(res) {
-                    $result.html('<span style="color:' + (res.success ? '#46b450' : '#dc3232') + ';">' + (res.data ? res.data.message : 'Unknown') + '</span>');
-                }).fail(function() {
-                    $result.html('<span style="color:#dc3232;">Request failed.</span>');
-                }).always(function() {
-                    $btn.prop('disabled', false);
-                });
-            });
-        });
-        </script>
         <?php
     }
 
@@ -688,7 +611,6 @@ class Settings {
     private function render_tab_critical_css() {
         $generated   = \CacheParty\Assets\Critical_CSS::list_templates();
         $discovered  = \CacheParty\Assets\Critical_CSS::discover_templates();
-        $has_api     = ! empty( get_option( 'cache_party_api_key', '' ) );
         $all_meta    = get_option( 'cache_party_critical_meta', [] );
 
         // Build lookup of generated templates by slug.
@@ -713,7 +635,7 @@ class Settings {
         ?>
 
         <h2>Critical CSS</h2>
-        <p class="description">Generate above-the-fold CSS per template type. Inlined in &lt;head&gt; to prevent FOUC when CSS deferral is active.</p>
+        <p class="description">Above-the-fold CSS per template type, inlined in &lt;head&gt; to prevent FOUC when CSS deferral is active.</p>
 
         <?php
         // Cloudflare detection notice.
@@ -728,18 +650,7 @@ class Settings {
         }
         ?>
 
-        <?php if ( ! $has_api ) : ?>
-            <div class="notice notice-warning inline" style="margin-bottom:1em;">
-                <p>Add your API key on the <a href="<?php echo esc_url( add_query_arg( 'tab', 'general', admin_url( 'admin.php?page=cache-party' ) ) ); ?>">General tab</a> to enable critical CSS generation.</p>
-            </div>
-        <?php endif; ?>
-
-        <?php if ( $has_api ) : ?>
-            <p>
-                <button type="button" class="button button-primary" id="cp-generate-all-critical">Generate All</button>
-                <span id="cp-generate-all-status" style="margin-left:8px;"></span>
-            </p>
-        <?php endif; ?>
+        <p>Critical CSS is now generated off-site with Complete SEO's ART skill <code>shared/skills/page-speed/critical-css.md</code>.</p>
 
         <table class="widefat striped" style="max-width:1100px;">
             <thead>
@@ -782,25 +693,19 @@ class Settings {
                         <?php endif; ?>
                     </td>
                     <td>
-                        <input type="text" class="regular-text cp-critical-url" data-template="<?php echo esc_attr( $slug ); ?>"
-                               value="<?php echo esc_attr( $url ); ?>"
-                               placeholder="https://..." style="width:100%;" />
+                        <?php if ( $url ) : ?>
+                            <a href="<?php echo esc_url( $url ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $url ); ?></a>
+                        <?php else : ?>
+                            &mdash;
+                        <?php endif; ?>
                     </td>
                     <td class="cp-col-status"><?php echo $existing ? '<span style="color:#46b450;">Generated</span>' : '<span style="color:#999;">Not generated</span>'; ?></td>
                     <td class="cp-col-size"><?php echo $existing ? esc_html( size_format( $existing['size'] ) ) : '&mdash;'; ?></td>
                     <td class="cp-col-age"><?php echo $age_html; ?></td>
                     <td>
-                        <?php if ( $has_api ) : ?>
-                            <button type="button" class="button cp-generate-critical" data-template="<?php echo esc_attr( $slug ); ?>" <?php echo empty( $url ) ? 'disabled' : ''; ?>>
-                                <?php echo $existing ? 'Regenerate' : 'Generate'; ?>
-                            </button>
-                            <?php if ( $existing ) : ?>
-                                <button type="button" class="button cp-view-critical" data-template="<?php echo esc_attr( $slug ); ?>" style="margin-left:4px;">View/Edit</button>
-                                <button type="button" class="button cp-delete-critical" data-template="<?php echo esc_attr( $slug ); ?>" style="margin-left:4px;color:#a00;">Delete</button>
-                            <?php endif; ?>
-                            <span class="cp-critical-status" style="margin-left:8px;"></span>
-                        <?php else : ?>
-                            <button type="button" class="button" disabled>Generate</button>
+                        <?php if ( $existing ) : ?>
+                            <button type="button" class="button cp-view-critical" data-template="<?php echo esc_attr( $slug ); ?>">View/Edit</button>
+                            <button type="button" class="button cp-delete-critical" data-template="<?php echo esc_attr( $slug ); ?>" style="margin-left:4px;color:#a00;">Delete</button>
                         <?php endif; ?>
                     </td>
                 </tr>
@@ -843,14 +748,6 @@ class Settings {
         <h3 style="margin-top:2em;">Page-Specific Critical CSS</h3>
         <p class="description">Override template critical CSS for individual pages (useful for page-builder pages with unique layouts).</p>
 
-        <?php if ( $has_api ) : ?>
-        <p style="margin-bottom:8px;">
-            <input type="text" id="cp-perpage-url" class="regular-text" placeholder="https://example.com/my-page/" style="width:400px;" />
-            <button type="button" class="button" id="cp-perpage-add">Add Page</button>
-            <span id="cp-perpage-status" style="margin-left:8px;"></span>
-        </p>
-        <?php endif; ?>
-
         <table class="widefat striped" id="cp-perpage-table" style="max-width:1100px;">
             <thead>
                 <tr>
@@ -882,15 +779,19 @@ class Settings {
                 ?>
                 <tr data-template="<?php echo esc_attr( $pe['slug'] ); ?>">
                     <td><strong><?php echo esc_html( $pe['title'] ); ?></strong><br><code><?php echo esc_html( $pe['slug'] ); ?></code></td>
-                    <td><input type="text" class="regular-text cp-critical-url" data-template="<?php echo esc_attr( $pe['slug'] ); ?>" value="<?php echo esc_attr( $pe['url'] ); ?>" style="width:100%;" /></td>
+                    <td>
+                        <?php if ( $pe['url'] ) : ?>
+                            <a href="<?php echo esc_url( $pe['url'] ); ?>" target="_blank" rel="noopener"><?php echo esc_html( $pe['url'] ); ?></a>
+                        <?php else : ?>
+                            &mdash;
+                        <?php endif; ?>
+                    </td>
                     <td class="cp-col-status"><span style="color:#46b450;">Generated</span></td>
                     <td class="cp-col-size"><?php echo esc_html( size_format( $pe['size'] ) ); ?></td>
                     <td class="cp-col-age"><?php echo $age_html; ?></td>
                     <td>
-                        <button type="button" class="button cp-generate-critical" data-template="<?php echo esc_attr( $pe['slug'] ); ?>">Regenerate</button>
-                        <button type="button" class="button cp-view-critical" data-template="<?php echo esc_attr( $pe['slug'] ); ?>" style="margin-left:4px;">View/Edit</button>
+                        <button type="button" class="button cp-view-critical" data-template="<?php echo esc_attr( $pe['slug'] ); ?>">View/Edit</button>
                         <button type="button" class="button cp-delete-critical" data-template="<?php echo esc_attr( $pe['slug'] ); ?>" style="margin-left:4px;color:#a00;">Delete</button>
-                        <span class="cp-critical-status" style="margin-left:8px;"></span>
                     </td>
                 </tr>
                 <tr class="cp-editor-row" data-template="<?php echo esc_attr( $pe['slug'] ); ?>" style="display:none;">
@@ -920,117 +821,6 @@ class Settings {
                 $.post(ajaxurl, { action: 'cache_party_dismiss_cf_notice', nonce: nonce });
             });
 
-            // Enable/disable Generate button based on URL field.
-            $('.cp-critical-url').on('input', function() {
-                var tpl = $(this).data('template');
-                var $btn = $('.cp-generate-critical[data-template="' + tpl + '"]');
-                $btn.prop('disabled', !$(this).val().trim());
-            });
-
-            // Generate (clean regeneration: delete old → purge cache → generate fresh).
-            function generateTemplate(template, url, $btn, $status) {
-                if (!url) {
-                    $status.html('<span style="color:#dc3232;">Enter a URL first.</span>');
-                    return $.Deferred().reject().promise();
-                }
-
-                $btn.prop('disabled', true);
-                $status.text('Clearing caches...');
-
-                // Step 1: Delete existing + purge aggregation cache.
-                return $.post(ajaxurl, {
-                    action: 'cache_party_delete_critical',
-                    nonce: nonce,
-                    template: template
-                }).then(function() {
-                    return $.post(ajaxurl, {
-                        action: 'cache_party_purge_css_cache',
-                        nonce: nonce
-                    });
-                }).then(function() {
-                    // Step 2: Brief pause for caches to clear, then generate.
-                    $status.text('Generating...');
-                    return $.post(ajaxurl, {
-                        action: 'cache_party_generate_critical',
-                        nonce: nonce,
-                        template: template,
-                        url: url
-                    });
-                }).then(function(res) {
-                    if (res.success) {
-                        var $row = $btn.closest('tr');
-                        $row.find('.cp-col-status').html('<span style="color:#46b450;">Generated</span>');
-                        $row.find('.cp-col-size').text(res.data.size ? (Math.round(res.data.size / 1024) + ' KB') : '—');
-                        $row.find('.cp-col-age').html('<span style="color:#46b450;">today</span>');
-                        $btn.text('Regenerate');
-                        $status.html('<span style="color:#46b450;">' + res.data.message + '</span>');
-
-                        // Show View/Edit and Delete buttons if not present.
-                        if (!$row.find('.cp-view-critical').length) {
-                            $btn.after(
-                                ' <button type="button" class="button cp-view-critical" data-template="' + template + '" style="margin-left:4px;">View/Edit</button>' +
-                                ' <button type="button" class="button cp-delete-critical" data-template="' + template + '" style="margin-left:4px;color:#a00;">Delete</button>'
-                            );
-                        }
-                    } else {
-                        $status.html('<span style="color:#dc3232;">' + (res.data ? res.data.message : 'Failed') + '</span>');
-                    }
-                }).fail(function() {
-                    $status.html('<span style="color:#dc3232;">Request failed.</span>');
-                }).always(function() {
-                    $btn.prop('disabled', false);
-                });
-            }
-
-            // Single template generate.
-            $(document).on('click', '.cp-generate-critical', function() {
-                var $btn = $(this);
-                var $status = $btn.siblings('.cp-critical-status');
-                var template = $btn.data('template');
-                var url = $('.cp-critical-url[data-template="' + template + '"]').val().trim();
-                generateTemplate(template, url, $btn, $status);
-            });
-
-            // Generate All — sequential per template.
-            $('#cp-generate-all-critical').on('click', function() {
-                var $allBtn = $(this).prop('disabled', true);
-                var $allStatus = $('#cp-generate-all-status');
-                var rows = [];
-
-                $('tr[data-template]').not('.cp-editor-row').each(function() {
-                    var $row = $(this);
-                    var tpl = $row.data('template');
-                    var url = $row.find('.cp-critical-url').val().trim();
-                    if (url) {
-                        rows.push({ template: tpl, url: url, $row: $row });
-                    }
-                });
-
-                if (rows.length === 0) {
-                    $allStatus.html('<span style="color:#dc3232;">No templates with URLs.</span>');
-                    $allBtn.prop('disabled', false);
-                    return;
-                }
-
-                var idx = 0;
-                function next() {
-                    if (idx >= rows.length) {
-                        $allStatus.html('<span style="color:#46b450;">Done! ' + rows.length + ' templates generated.</span>');
-                        $allBtn.prop('disabled', false);
-                        return;
-                    }
-                    var r = rows[idx];
-                    $allStatus.text('Generating ' + r.template + '... (' + (idx + 1) + '/' + rows.length + ')');
-                    var $btn = r.$row.find('.cp-generate-critical');
-                    var $status = r.$row.find('.cp-critical-status');
-                    generateTemplate(r.template, r.url, $btn, $status).always(function() {
-                        idx++;
-                        next();
-                    });
-                }
-                next();
-            });
-
             // Delete critical CSS.
             $(document).on('click', '.cp-delete-critical', function() {
                 var $btn = $(this);
@@ -1048,7 +838,6 @@ class Settings {
                         $row.find('.cp-col-status').html('<span style="color:#999;">Not generated</span>');
                         $row.find('.cp-col-size').text('—');
                         $row.find('.cp-col-age').text('—');
-                        $row.find('.cp-generate-critical').text('Generate');
                         $row.find('.cp-view-critical, .cp-delete-critical').remove();
                         // Hide editor row if open.
                         $('.cp-editor-row[data-template="' + template + '"]').hide();
@@ -1122,139 +911,6 @@ class Settings {
             $(document).on('click', '.cp-cancel-edit', function() {
                 var template = $(this).data('template');
                 $('.cp-editor-row[data-template="' + template + '"]').hide();
-            });
-
-            // Per-page: Add Page button.
-            $('#cp-perpage-add').on('click', function() {
-                var $btn = $(this).prop('disabled', true);
-                var $status = $('#cp-perpage-status');
-                var url = $('#cp-perpage-url').val().trim();
-
-                if (!url) {
-                    $status.html('<span style="color:#dc3232;">Enter a page URL.</span>');
-                    $btn.prop('disabled', false);
-                    return;
-                }
-
-                $status.text('Resolving...');
-
-                $.post(ajaxurl, {
-                    action: 'cache_party_resolve_url',
-                    nonce: nonce,
-                    url: url
-                }).done(function(res) {
-                    if (!res.success) {
-                        $status.html('<span style="color:#dc3232;">' + res.data.message + '</span>');
-                        $btn.prop('disabled', false);
-                        return;
-                    }
-
-                    var slug = res.data.slug;
-                    var title = res.data.title;
-
-                    // Check if already exists.
-                    if ($('tr[data-template="' + slug + '"]').length) {
-                        $status.html('<span style="color:#dba617;">Already exists — use Regenerate.</span>');
-                        $btn.prop('disabled', false);
-                        return;
-                    }
-
-                    // Remove empty-state row.
-                    $('.cp-perpage-empty').remove();
-
-                    // Add row to per-page table.
-                    var row = '<tr data-template="' + slug + '">' +
-                        '<td><strong>' + $('<span>').text(title).html() + '</strong><br><code>' + slug + '</code></td>' +
-                        '<td><input type="text" class="regular-text cp-critical-url" data-template="' + slug + '" value="' + $('<span>').text(url).html() + '" style="width:100%;" /></td>' +
-                        '<td class="cp-col-status"><span style="color:#999;">Generating...</span></td>' +
-                        '<td class="cp-col-size">&mdash;</td>' +
-                        '<td class="cp-col-age">&mdash;</td>' +
-                        '<td><button type="button" class="button cp-generate-critical" data-template="' + slug + '" disabled>Regenerate</button>' +
-                        '<span class="cp-critical-status" style="margin-left:8px;"></span></td></tr>';
-                    $('#cp-perpage-table tbody').append(row);
-
-                    var $row = $('tr[data-template="' + slug + '"]').not('.cp-editor-row');
-                    var $genBtn = $row.find('.cp-generate-critical');
-                    var $genStatus = $row.find('.cp-critical-status');
-
-                    // Generate immediately.
-                    generateTemplate(slug, url, $genBtn, $genStatus).always(function() {
-                        $btn.prop('disabled', false);
-                        $status.text('');
-                        $('#cp-perpage-url').val('');
-                    });
-                }).fail(function() {
-                    $status.html('<span style="color:#dc3232;">Request failed.</span>');
-                    $btn.prop('disabled', false);
-                });
-            });
-        });
-        </script>
-        <?php
-    }
-
-    private function render_tab_warmer() {
-        $api_key   = get_option( 'cache_party_api_key', '' );
-        $last_warm = get_option( 'cache_party_last_warm', '' );
-
-        $this->render_module_toggle(
-            'warmer',
-            'Enable Cache Warmer',
-            'Automatic cache warming on content changes (requires a Cache Party API key on the General tab)'
-        );
-        ?>
-
-        <?php if ( empty( $api_key ) ) : ?>
-            <div class="notice notice-warning inline" style="margin: 20px 0 10px;">
-                <p>Add your API key on the <a href="<?php echo esc_url( add_query_arg( 'tab', 'general', admin_url( 'admin.php?page=cache-party' ) ) ); ?>">General tab</a> to enable cache warming.</p>
-            </div>
-        <?php endif; ?>
-
-        <h2>Manual Controls</h2>
-        <table class="form-table" role="presentation">
-            <tr>
-                <th scope="row">Manual Warm</th>
-                <td>
-                    <button type="button" class="button" id="cp-trigger-warm" <?php disabled( empty( $api_key ) ); ?>>Trigger Warm Now</button>
-                    <span id="cp-warmer-warm-result" style="margin-left:8px;"></span>
-                    <p class="description">Kick off a full-site warm immediately. Test Connection and Register Site live on the <a href="<?php echo esc_url( add_query_arg( 'tab', 'general', admin_url( 'admin.php?page=cache-party' ) ) ); ?>">General tab</a>.</p>
-                </td>
-            </tr>
-            <?php if ( $last_warm ) : ?>
-            <tr>
-                <th scope="row">Last warm</th>
-                <td><?php echo esc_html( $last_warm ); ?></td>
-            </tr>
-            <?php endif; ?>
-        </table>
-
-        <h2>Automatic Warming</h2>
-        <p class="description">When enabled, the warmer is notified automatically on:</p>
-        <ul style="list-style:disc;padding-left:20px;">
-            <li><code>save_post</code> — URL-specific warm when a post is published/updated</li>
-            <li><code>trashed_post</code> / <code>deleted_post</code> — homepage warm</li>
-            <li><code>wp_update_nav_menu</code> — full site warm</li>
-            <li><code>customize_save_after</code> — full site warm</li>
-        </ul>
-
-        <input type="hidden" id="cp-warmer-trigger-nonce" value="<?php echo esc_attr( wp_create_nonce( 'cache_party_warmer' ) ); ?>">
-
-        <script>
-        jQuery(function($) {
-            $('#cp-trigger-warm').on('click', function() {
-                var $btn = $(this), $result = $('#cp-warmer-warm-result');
-                $btn.prop('disabled', true);
-                $result.text('Triggering...');
-                $.post(ajaxurl, {
-                    action: 'cache_party_trigger_warm',
-                    nonce: $('#cp-warmer-trigger-nonce').val()
-                }).done(function(res) {
-                    $result.html('<span style="color:' + (res.success ? '#46b450' : '#dc3232') + ';">' + (res.data ? res.data.message : 'Unknown') + '</span>');
-                }).fail(function() {
-                    $result.html('<span style="color:#dc3232;">Request failed.</span>');
-                }).always(function() {
-                    $btn.prop('disabled', false);
-                });
             });
         });
         </script>
@@ -1342,7 +998,7 @@ class Settings {
         $cf_const    = defined( 'CLOUDFLARE_EMAIL' ) || defined( 'CLOUDFLARE_API_KEY' );
         ?>
 
-        <p class="description">Auto-purge Cloudflare cache on content changes. After purge, the warmer is notified to re-prime.</p>
+        <p class="description">Auto-purge Cloudflare cache on content changes.</p>
 
         <?php if ( $cf_const ) : ?>
             <div class="notice notice-info inline" style="margin-bottom: 1em;">

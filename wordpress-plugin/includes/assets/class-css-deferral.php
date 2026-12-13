@@ -9,7 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) exit;
  *
  * Handles delete-by-keyword AND defer via media="print" onload on
  * <link> stylesheets. Inline <style> blocks that match defer keywords
- * go into a noscript for the interaction loader.
+ * go into a noscript for the interaction loader. Styles kept in <head>
+ * are gathered before </head>, with the critical CSS block last.
  */
 class CSS_Deferral {
 
@@ -17,6 +18,7 @@ class CSS_Deferral {
     private $deferred_links   = '';
     private $deferred_inlines = '';
     private $head_styles      = '';
+    private $critical_css     = '';
 
     public function __construct( $settings ) {
         $this->settings = $settings;
@@ -39,6 +41,32 @@ class CSS_Deferral {
         $this->deferred_links   = '';
         $this->deferred_inlines = '';
         $this->head_styles      = '';
+        $this->critical_css     = '';
+
+        // The critical CSS block (Critical_CSS::inline_critical_css(), printed
+        // at wp_head priority 2) stands in for the deferred bundle, which loads
+        // at the end of <body> after every style kept in <head>. Kept in
+        // document order it would come FIRST among those styles and lose the
+        // cascade ties the bundle wins (gibraltarus.com: mobile menu open and
+        // header 60px too tall until the bundle loaded). Lift it out whole,
+        // <!--noptimize--> wrappers and trailing newline included, and put it
+        // back LAST, right before </head>.
+        if ( strpos( $content, '</head>' ) !== false ) {
+            $lifted = preg_replace_callback(
+                '#(?:<!--noptimize-->)?<style id="cp-critical-css"[^>]*>.*?</style>(?:<!--/noptimize-->)?\n?#s',
+                function( $m ) {
+                    $this->critical_css = $m[0];
+                    return '';
+                },
+                $content,
+                1
+            );
+            if ( null !== $lifted ) {
+                $content = $lifted;
+            } else {
+                $this->critical_css = '';
+            }
+        }
 
         $delete_kw = $this->keywords_from_setting( 'css_delete_keywords' );
         $defer_kw  = $this->keywords_from_setting( 'css_defer_keywords' );
@@ -57,6 +85,11 @@ class CSS_Deferral {
         );
 
         $content = str_replace( '</head>', "\r\n" . $this->head_styles . "\r\n" . '</head>', $content );
+
+        if ( $this->critical_css !== '' ) {
+            $head_end = strpos( $content, '</head>' );
+            $content  = substr_replace( $content, $this->critical_css, $head_end, 0 );
+        }
 
         $before_body = '';
         if ( $this->deferred_links !== '' ) {
